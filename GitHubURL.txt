@@ -1,1 +1,1 @@
-https://github.com/ВАШ_ЛОГИН/ИМЯ_РЕПОЗИТОРИЯ
+https://github.com/sshpv/hse-static-analysis-ci
