@@ -148,7 +148,7 @@ class AccountManager:
         response = self.server_auth_data.register(login, password)
         if response.code == OperationResponse.SUCCEED:
             answer = response.body
-            if answer and isinstance(answer, int):
+            if isinstance(answer, int):
                 account = self._create_account(login, answer)
                 return OperationResponse(OperationResponse.SUCCEED, account)
             return _incorrect_response(response)
@@ -170,7 +170,7 @@ class AccountManager:
 
     def call_logout(self, account: Account) -> OperationResponse:
         session = account.get_active_session()
-        if not session:
+        if session is None:
             return OperationResponse(OperationResponse.NOT_LOGGED)
         response = self.server_auth_data.logout(account.get_login(), session)
         if response.code in _CALL_LOGOUT_PASS_CODES:

@@ -99,7 +99,7 @@ class TestServerClientSystem:
 
         # assert
         assert account is not None
-        assert account.active_session
+        assert account.active_session is not None
 
         self.client.logout(account)
 
@@ -115,6 +115,6 @@ class TestServerClientSystem:
 
         # assert
         assert account is not None
-        assert account.active_session
+        assert account.active_session is not None
 
         self.client.logout(account)

@@ -82,4 +82,7 @@ tests/ru/hse/client/TestServerlessClientIntegrationData.py:602: unused attribute
 tests/ru/hse/client/TestServerlessClientIntegrationData.py:606: unused attribute 'return_value' (60% confidence)
 tests/ru/hse/client/TestServerlessClientIntegrationData.py:609: unused attribute 'return_value' (60% confidence)
 tests/ru/hse/client/TestServerlessClientIntegrationData.py:610: unused attribute 'return_value' (60% confidence)
+tests/ru/hse/client/TestSessionZero.py:21: unused attribute 'return_value' (60% confidence)
+tests/ru/hse/client/TestSessionZero.py:33: unused attribute 'return_value' (60% confidence)
+tests/ru/hse/client/TestSessionZero.py:36: unused attribute 'return_value' (60% confidence)
 exit 3

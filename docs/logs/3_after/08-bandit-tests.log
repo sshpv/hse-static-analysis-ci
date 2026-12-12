@@ -1,17 +1,17 @@
 $ python -m bandit -r tests -c bandit-tests.yaml
 [main]	INFO	profile include tests: None
-[main]	INFO	profile exclude tests: B603,B105,B101,B404,B311
+[main]	INFO	profile exclude tests: B105,B101,B404,B311,B603
 [main]	INFO	cli include tests: None
 [main]	INFO	cli exclude tests: None
 [main]	INFO	using config: bandit-tests.yaml
 [main]	INFO	running on Python 3.13.18
-Run started:2026-12-12 15:27:10.313145+00:00
+Run started:2026-12-12 15:35:22.923722+00:00
 
 Test results:
 	No issues identified.
 
 Code scanned:
-	Total lines of code: 1416
+	Total lines of code: 1449
 	Total lines skipped (#nosec): 0
 	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
 

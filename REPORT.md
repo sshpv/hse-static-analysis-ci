@@ -102,7 +102,7 @@ Oh no! 💥 💔 💥
 
 ```text
 All done! ✨ 🍰 ✨
-21 files would be left unchanged.
+22 files would be left unchanged.
 ```
 
 ## 4. flake8
@@ -198,7 +198,7 @@ $ python -m flake8 src --select=CCR001 --max-cognitive-complexity=7
 | `OperationResponse.py:114` | bad-function-definition | `helper_function()` без `self` внутри класса, недостижимый `print` после `return`. Мёртвый код, удалён |
 | `AccountManager.py:52, 80` | bad-argument-type: `str \| None` в `password: str` | `get_encoded_password` был объявлен как `-> Optional[str]`. Пустой пароль до вызова уже отсеян проверкой `if not login or not password`, поэтому сигнатура сужена до `(password: str) -> str` |
 | `AccountManager.py:65, 94` | bad-argument-count | `OperationException(OperationResponse.INCORRECT_RESPONSE, response)`: два аргумента вместо одного. В рантайме это TypeError на любом неожиданном коде сервера. Исправлено на `OperationException(OperationResponse(INCORRECT_RESPONSE, response))` через функцию `_incorrect_response` |
-| `AccountManager.py:142` | bad-argument-type: `Unknown \| None` в `active_session: int` | сессия аккаунта может быть None. Значение сначала сохраняется в локальную переменную, проверяется `if not session`, после этого тип сужается до `int` |
+| `AccountManager.py:142` | bad-argument-type: `Unknown \| None` в `active_session: int` | сессия аккаунта может быть None. Значение сначала сохраняется в локальную переменную, проверяется `if session is None`, после этого тип сужается до `int` (сравнение с None, а не истинность, важно для сессии 0, см. раздел 9) |
 | `AccountManager.py:174` | missing-argument, unexpected-keyword ×2 | `OperationException(code=..., body=...)`: у конструктора нет таких параметров. Тот же баг, исправлен так же |
 | `ApiClient.py:31, 33` | unknown-name `timeout`, bad-argument-type `'5'` | мёртвый отладочный блок, удалён (раздел 4) |
 | `ApiClient.py:41` | bad-override-param-name | в интерфейсе `IAccountDataSource.deposit(login, session, balance)`, а в `ApiClient.deposit(login, session, amount)`. Параметр переименован в `amount` и в интерфейсе, и в реализации: это сумма операции, а не баланс. Вызовы везде позиционные, тесты не затронуты |
@@ -314,15 +314,18 @@ Code scanned:
 После всех исправлений:
 
 ```text
-============================== 89 passed in 7.11s ==============================
+============================== 91 passed in 6.52s ==============================
 ```
 
-Было 71 тест, добавлено 18:
+Было 71 тест, добавлено 20:
 
 - `tests/ru/hse/TestOperationResponse.py` (15 тестов): разбор всех трёх режимов протокола, в том числе на реальных ответах сервера; некорректный ввод; сериализация в JSON; `__str__` с телом (тот самый баг `sb()`); `OperationException`.
 - `tests/ru/hse/client/TestApiClientPing.py` (3 теста): новый `ping`.
+- `tests/ru/hse/client/TestSessionZero.py` (2 теста): регистрация и выход с номером сессии 0 (см. ниже).
 
 Отдельно пришлось исправить нестабильный системный тест. При полном прогоне `test_client_register_success` иногда падал с `404 Not Found for url: http://localhost:7000/register` (примерно 1 раз из 5). Фикстура ждала только открытия порта 7000, а Javalin открывает порт чуть раньше, чем регистрирует обработчики. В фикстуру добавлено ожидание `_wait_routes`: она шлёт `POST /login` с пустым телом, пока ответ не перестанет быть 404. После этого 16 полных прогонов подряд прошли без падений. Для CI это важно: случайно падающий тест сделал бы цепочку нестабильной.
+
+Ещё одна ошибка нашлась при проверке на чистой копии репозитория, то есть в тех же условиях, что в CI. Сервер хранит пользователей в файловой базе HSQLDB рядом с jar, и в CI она каждый раз создаётся заново. Первая сессия в пустой базе получает номер 0. В `AccountManager.call_register` стояла проверка `if answer and isinstance(answer, int)`, а в `call_logout` проверка `if not session`. Для сессии 0 обе считали, что сессии нет: регистрация возвращала INCORRECT_RESPONSE, `Client.register` возвращал None, и `test_client_register_success` падал. Локально это не проявлялось, потому что база после прошлых запусков уже содержала сессии с ненулевыми номерами. Исправление: в `call_register` осталась только проверка типа (как в `call_login`), в `call_logout` проверка `session is None`. В двух системных тестах проверка `assert account.active_session` по той же причине заменена на `assert account.active_session is not None`: номер 0 корректен, а тест проверяет, что сессия выдана. Добавлены два unit-теста на сессию 0. Файлы базы (`server/accounts.*`) добавлены в `.gitignore`.
 
 ## 10. Анализ tests/ инструментами vulture и bandit
 
@@ -362,7 +365,7 @@ $ python -m vulture tests vulture_whitelist_tests.py
 (пустой вывод, код 0)
 ```
 
-Без белого списка остаются только 84 ожидаемых ложных срабатывания (`docs/logs/3_after/vulture_tests_nowhitelist.txt`).
+Без белого списка остаются только 87 ожидаемых ложных срабатываний (86 на атрибутах моков с учётом новых тестов и 1 на фикстуре) (`docs/logs/3_after/vulture_tests_nowhitelist.txt`).
 
 ### bandit tests
 
@@ -401,7 +404,7 @@ Test results:
 	No issues identified.
 ```
 
-Без конфига после исправлений остаются только ожидаемые ложные срабатывания: B101 169 (выросло из-за новых тестов), B105 33, B311 2, B404 1, B603 1 (`docs/logs/3_after/bandit_tests_noconfig.txt`).
+Без конфига после исправлений остаются только ожидаемые ложные срабатывания: B101 173 (выросло из-за новых тестов), B105 33, B311 2, B404 1, B603 1 (`docs/logs/3_after/bandit_tests_noconfig.txt`).
 
 ## 11. Изменения конфигурации и все исключения
 
@@ -422,7 +425,7 @@ Test results:
 
 ## 12. Где поведение кода изменилось
 
-Почти все правки сохраняют поведение, это подтверждают 71 исходный тест. Ниже места, где поведение изменилось намеренно:
+Почти все правки сохраняют поведение, это подтверждают все 71 исходный тест (они проходят после изменений). Ниже места, где поведение изменилось намеренно:
 
 1. `ApiClient.ping` больше не вызывает системный `ping` через shell, а проверяет TCP-подключение к порту API, до `retry_count` попыток. Причина: внедрение команд (раздел 8).
 2. `ApiClient.deposit` проверяет TLS-сертификат (убран `verify=False`). Для `http://` ничего не меняется.
@@ -434,7 +437,8 @@ Test results:
 8. `AccountManager.init()` удалён. Он вызывался только из конструктора; повторный вызов всегда давал ALREADY_INITIATED. Проверка на `None` перенесена в `__init__`.
 9. `Client("http://...", data_source)` с URL и непустым вторым аргументом теперь бросает `TypeError`. Раньше в этом случае строка URL передавалась в `AccountManager` как источник авторизации, и клиент ломался при первом же запросе.
 10. Удалены `Account._private_key`, `ApiClient.ping_server`, `Client.get_account_manager`, `OperationResponse.helper_function` и 8 неиспользуемых предопределённых ответов: всё это нигде не использовалось.
-11. `OperationResponse.from_string` для неизвестного режима кодирования теперь всегда возвращает UNDEFINED_ERROR. Раньше на некоторых искажённых строках (например, `"0|45"`) он мог вернуть ответ с произвольным кодом. Для корректных строк сервера результат тот же.
+11. Номер сессии 0 теперь считается обычной сессией при регистрации и выходе (раньше он считался отсутствием сессии, раздел 9).
+12. `OperationResponse.from_string` для неизвестного режима кодирования теперь всегда возвращает UNDEFINED_ERROR. Раньше на некоторых искажённых строках (например, `"0|45"`) он мог вернуть ответ с произвольным кодом. Для корректных строк сервера результат тот же.
 
 ## 13. Итог и локальный запуск
 
@@ -450,7 +454,7 @@ Test results:
 | 6. bandit | 0 |
 | доп. vulture tests | 0 |
 | доп. bandit tests | 0 |
-| pytest | 0 (89 passed) |
+| pytest | 0 (91 passed) |
 
 Цепочка проверена на повторный проход: после правок для поздних шагов (pyrefly, vulture, bandit) ранние шаги (black, flake8, CCR001) перезапускались и оставались зелёными. Итоговая проверка сделана на чистой копии репозитория и в новом виртуальном окружении, куда зависимости ставились только из `requirements*.txt`, как в CI.
 

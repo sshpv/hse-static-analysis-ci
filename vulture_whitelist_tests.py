@@ -8,7 +8,7 @@ from unittest import mock
 
 # Атрибуты моков. Тест записывает return_value / side_effect, а читает их
 # сам unittest.mock при вызове метода мока. vulture видит только запись,
-# поэтому считает атрибут неиспользуемым (83 срабатывания).
+# поэтому считает атрибут неиспользуемым.
 mock.NonCallableMock.return_value
 mock.NonCallableMock.side_effect
 
