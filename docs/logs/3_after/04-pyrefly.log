@@ -1,0 +1,3 @@
+$ pyrefly check --config pyrefly.toml
+ INFO Checking project configured at `pyrefly.toml`
+ INFO 0 errors

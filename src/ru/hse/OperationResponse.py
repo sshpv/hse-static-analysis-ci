@@ -1,12 +1,9 @@
 import base64
-import pickle
-from typing import Any, Optional, Union
-
-import javaobj
-from javaobj import load
+import json
 from io import BytesIO
+from typing import Any, Callable, ClassVar
 
-from javaobj.v2.transformers import JavaInt
+from javaobj import load
 
 
 class OperationResponse:
@@ -24,18 +21,14 @@ class OperationResponse:
     NULL_ARGUMENT = 10
     CONNECTION_ERROR = 11
 
-    # Предопределенные экземпляры
-    ACCOUNT_MANAGER_RESPONSE = None
-    NO_USER_INCORRECT_PASSWORD_RESPONSE = None
-    UNDEFINED_ERROR_RESPONSE = None
-    NOT_LOGGED_RESPONSE = None
-    INCORRECT_SESSION_RESPONSE = None
-    SUCCEED_RESPONSE = None
-    NO_MONEY_RESPONSE = None
-    ENCODING_ERROR_RESPONSE = None
-    ALREADY_INITIATED_RESPONSE = None
-    NULL_ARGUMENT_EXCEPTION = None
-    CONNECTION_ERROR_RESPONSE = None
+    # Режимы кодирования тела ответа в строковом протоколе сервера
+    MODE_STRING = 1
+    MODE_SERIALIZED = 2
+    MODE_NESTED = 3
+
+    # Предопределённые экземпляры (заполняются после определения класса)
+    NOT_LOGGED_RESPONSE: ClassVar["OperationResponse"]
+    CONNECTION_ERROR_RESPONSE: ClassVar["OperationResponse"]
 
     def __init__(self, code: int, body: Any = None):
         self.code = code
@@ -45,38 +38,46 @@ class OperationResponse:
         sb = str(self.code)
         if self.body is not None:
             if isinstance(self.body, OperationResponse):
-                sb += "|3|" + self.body.to_result_string()
+                sb += f"|{self.MODE_NESTED}|" + self.body.to_result_string()
             elif isinstance(self.body, str):
-                sb += "|1|" + self.body
+                sb += f"|{self.MODE_STRING}|" + self.body
             else:
-                sb += "|2|" + self._response_to_string(self.body)
+                sb += f"|{self.MODE_SERIALIZED}|"
+                sb += self._response_to_string(self.body)
         return sb
 
     @classmethod
-    def from_string(cls, string: str) -> 'OperationResponse':
+    def from_string(cls, string: str) -> "OperationResponse":
         ind = string.find("|")
+        body = string
         try:
             if ind > -1:
                 code = int(string[:ind])
-                string = string[ind+1:]
-                ind = string.find("|")
-                mode = int(string[:ind])
-                if mode == 1:
-                    return OperationResponse(code, string[ind+1:])
-                elif mode == 2:
-                    return OperationResponse(code, cls._response_from_string(string[ind+1:]))
-                elif mode == 3:
-                    return OperationResponse(code, cls.from_string(string[ind + 1 :]))
-                elif False:
-                    return 42
-
+                body_start = ind + 1
+                body = string[body_start:]
+                return cls._from_coded_parts(code, body)
             code = int(string)
             if code >= 0:
                 return OperationResponse(code, None)
-        except (ValueError, Exception):
+        except (ValueError, RuntimeError):
             pass
 
-        return OperationResponse(cls.UNDEFINED_ERROR, string)
+        return OperationResponse(cls.UNDEFINED_ERROR, body)
+
+    @classmethod
+    def _from_coded_parts(cls, code: int, rest: str) -> "OperationResponse":
+        ind = rest.find("|")
+        mode = int(rest[:ind])
+        decoders: dict[int, Callable[[str], Any]] = {
+            cls.MODE_STRING: str,
+            cls.MODE_SERIALIZED: cls._response_from_string,
+            cls.MODE_NESTED: cls.from_string,
+        }
+        decoder = decoders.get(mode)
+        if decoder is None:
+            raise ValueError(f"Unknown body encoding mode: {mode}")
+        payload_start = ind + 1
+        return OperationResponse(code, decoder(rest[payload_start:]))
 
     @classmethod
     def code_to_error_message(cls, code: int) -> str:
@@ -92,7 +93,7 @@ class OperationResponse:
             cls.ENCODING_ERROR: "ENCODING CANNOT BE MADE",
             cls.ALREADY_INITIATED: "ACCOUNT WAS ALREADY INITIATED",
             cls.NULL_ARGUMENT: "Null argument is prohibited",
-            cls.CONNECTION_ERROR: "No connection to server"
+            cls.CONNECTION_ERROR: "No connection to server",
         }
         return messages.get(code, f"CODE_{code}")
 
@@ -100,41 +101,30 @@ class OperationResponse:
         sb = self.code_to_error_message(self.code)
         if self.body is not None:
             sb += f"[{str(self.body)}]"
-            return sb()
         return sb
 
     @staticmethod
     def _response_to_string(obj: Any) -> str:
         try:
-            serialized = pickle.dumps(obj)
-            return base64.b64encode(serialized).decode('utf-8')
-        except Exception as e:
-            raise RuntimeError(f"Serialization error: {e}")
-
-    def helper_function():
-        main_answer = 42
-        return main_answer
-        print("Answer to the main question is 42.")
+            serialized = json.dumps(obj).encode("utf-8")
+        except (TypeError, ValueError) as e:
+            raise RuntimeError(f"Serialization error: {e}") from e
+        return base64.b64encode(serialized).decode("utf-8")
 
     @staticmethod
     def _response_from_string(string: str) -> Any:
         try:
             data = base64.b64decode(string)
-            file_like = BytesIO(data)
-            java_obj = load(file_like)
+            java_obj = load(BytesIO(data))
             return java_obj.value
         except Exception as e:
-            raise RuntimeError(f"Deserialization error: {e}")
+            raise RuntimeError(f"Deserialization error: {e}") from e
+
 
 # Инициализация статических экземпляров после определения класса
-OperationResponse.ACCOUNT_MANAGER_RESPONSE = OperationResponse(OperationResponse.ALREADY_LOGGED, None)
-OperationResponse.NO_USER_INCORRECT_PASSWORD_RESPONSE = OperationResponse(OperationResponse.NO_USER_INCORRECT_PASSWORD, None)
-OperationResponse.UNDEFINED_ERROR_RESPONSE = OperationResponse(OperationResponse.UNDEFINED_ERROR, None)
-OperationResponse.NOT_LOGGED_RESPONSE = OperationResponse(OperationResponse.NOT_LOGGED, None)
-OperationResponse.INCORRECT_SESSION_RESPONSE = OperationResponse(OperationResponse.INCORRECT_SESSION, None)
-OperationResponse.SUCCEED_RESPONSE = OperationResponse(OperationResponse.SUCCEED, None)
-OperationResponse.NO_MONEY_RESPONSE = OperationResponse(OperationResponse.NO_MONEY, None)
-OperationResponse.ENCODING_ERROR_RESPONSE = OperationResponse(OperationResponse.ENCODING_ERROR, None)
-OperationResponse.ALREADY_INITIATED_RESPONSE = OperationResponse(OperationResponse.ALREADY_INITIATED, None)
-OperationResponse.NULL_ARGUMENT_EXCEPTION = OperationResponse(OperationResponse.NULL_ARGUMENT, None)
-OperationResponse.CONNECTION_ERROR_RESPONSE = OperationResponse(OperationResponse.CONNECTION_ERROR, None)
+OperationResponse.NOT_LOGGED_RESPONSE = OperationResponse(
+    OperationResponse.NOT_LOGGED, None
+)
+OperationResponse.CONNECTION_ERROR_RESPONSE = OperationResponse(
+    OperationResponse.CONNECTION_ERROR, None
+)

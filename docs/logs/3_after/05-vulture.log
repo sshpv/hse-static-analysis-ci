@@ -1,0 +1,1 @@
+$ python -m vulture src vulture_whitelist.py
